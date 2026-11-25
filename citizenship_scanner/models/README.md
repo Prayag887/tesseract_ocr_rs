@@ -7,6 +7,10 @@
   what was tried and why this one won. Downloaded from
   `PaddlePaddle/PP-OCRv6_medium_det_onnx` on Hugging Face. Script-agnostic,
   like the v5 detector it replaced.
+- `ppocrv5_det.onnx` — copy of the NID/passport detector (PP-OCRv5 mobile),
+  used only for birth registration certificates: ~10x faster than v6 medium
+  (0.17s vs 1.5s) with identical extraction on the test certificate. The
+  citizenship path never uses it.
 - `textline_ori.onnx`, `docaligner_lcnet100.onnx` — copies of the
   NID/passport services' models, unchanged (upright/rotated text-line
   classification, document-corner detection — both script-agnostic).

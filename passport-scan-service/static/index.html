@@ -365,6 +365,7 @@
     <button type="button" class="tab active" id="tabNid" role="tab" aria-selected="true">National ID</button>
     <button type="button" class="tab" id="tabPassport" role="tab" aria-selected="false">Passport (MRZ)</button>
     <button type="button" class="tab" id="tabCitizenship" role="tab" aria-selected="false">Citizenship Certificate</button>
+    <button type="button" class="tab" id="tabBirth" role="tab" aria-selected="false">Birth Certificate</button>
   </div>
 
   <section class="upload-card" id="singleUploadCard" aria-label="Upload document">
@@ -524,6 +525,7 @@ const copyBtn = document.getElementById('copyBtn');
 const tabNid = document.getElementById('tabNid');
 const tabPassport = document.getElementById('tabPassport');
 const tabCitizenship = document.getElementById('tabCitizenship');
+const tabBirth = document.getElementById('tabBirth');
 const subtitleEl = document.getElementById('subtitle');
 const modelBadgeEl = document.getElementById('modelBadge');
 
@@ -562,6 +564,17 @@ const SERVICES = {
     extractingMessage: 'Reading label and value pairs with PP-OCRv5…',
     fieldsResponse: true,
   },
+  // Served by the citizenship service (same models and /scan + /crop), with
+  // its own extract route returning a flat document.
+  birth: {
+    base: '/citizenship',
+    directPort: 3004,
+    extractPath: '/birth-certificate/extract',
+    badge: 'PP-OCRv5 · Devanagari',
+    subtitle: 'Upload a Nepali birth registration certificate, confirm the crop, and receive its registration, child, parent and address details.',
+    extractingMessage: 'Reading the birth certificate with PP-OCRv5…',
+    fieldsResponse: false,
+  },
 };
 let activeKey = 'nid';
 
@@ -599,7 +612,7 @@ let corners = null;
 let originalObjectUrl = null;
 let extractionController = null;
 
-const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship };
+const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth };
 
 const singleUploadCard = document.getElementById('singleUploadCard');
 const citizenshipFlow = document.getElementById('citizenshipFlow');
@@ -642,6 +655,7 @@ function selectTab(key) {
 tabNid.addEventListener('click', () => selectTab('nid'));
 tabPassport.addEventListener('click', () => selectTab('passport'));
 tabCitizenship.addEventListener('click', () => selectTab('citizenship'));
+tabBirth.addEventListener('click', () => selectTab('birth'));
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -809,6 +823,10 @@ function renderExtraction(data) {
   if (SERVICES[activeKey].fieldsResponse) {
     if (!Array.isArray(data.fields)) throw new Error('Invalid extraction response');
     fieldCountEl.textContent = `${data.fields.length} ${data.fields.length === 1 ? 'field' : 'fields'} found`;
+  } else if (activeKey === 'birth') {
+    // Flat document; unreadable or unconfirmed values come back as null.
+    const filled = Object.values(data).filter((value) => value !== null).length;
+    fieldCountEl.textContent = `${filled} of ${Object.keys(data).length} fields found`;
   } else {
     // Flat passport document: MRZ-derived fields default to "" / false when
     // no MRZ strip was found, so composite_check_ok alone tells you whether
@@ -830,7 +848,8 @@ async function runExtraction() {
   fieldsStatusEl.textContent = SERVICES[activeKey].extractingMessage;
 
   try {
-    const response = await fetch(`${apiBase(extractingKey)}/extract/${extractingId}`, {
+    const extractPath = SERVICES[extractingKey].extractPath ?? '/extract';
+    const response = await fetch(`${apiBase(extractingKey)}${extractPath}/${extractingId}`, {
       method: 'POST',
       signal: controller.signal,
     });

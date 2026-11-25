@@ -128,15 +128,15 @@ impl<'a> NoneIfEmpty<'a> for &'a [OcrLine] {
 }
 
 #[derive(Clone, Copy)]
-pub(super) struct Bounds {
-    pub(super) left: i32,
-    pub(super) top: i32,
+pub(crate) struct Bounds {
+    pub(crate) left: i32,
+    pub(crate) top: i32,
     pub(super) right: i32,
-    pub(super) bottom: i32,
+    pub(crate) bottom: i32,
 }
 
 impl Bounds {
-    pub(super) fn from_line(line: &OcrLine) -> Self {
+    pub(crate) fn from_line(line: &OcrLine) -> Self {
         Self {
             left: line_left(line),
             top: line.polygon.iter().map(|point| point[1]).min().unwrap_or(0),
@@ -145,7 +145,7 @@ impl Bounds {
         }
     }
 
-    pub(super) fn height(self) -> i32 {
+    pub(crate) fn height(self) -> i32 {
         self.bottom.saturating_sub(self.top).max(1)
     }
 

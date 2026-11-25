@@ -24,7 +24,7 @@ const WHITESPACE_SLACK: usize = 6;
 
 /// Finds `keyword` in `text` within `max_distance` edits, ignoring whitespace on both sides.
 /// Returns the matched byte range.
-pub(super) fn find_keyword(text: &str, keyword: &str, max_distance: usize) -> Option<(usize, usize)> {
+pub(crate) fn find_keyword(text: &str, keyword: &str, max_distance: usize) -> Option<(usize, usize)> {
     let keyword_chars: Vec<char> = keyword.chars().filter(|c| !c.is_whitespace()).collect();
     let text_chars: Vec<char> = text.chars().collect();
     let klen = keyword_chars.len();
@@ -73,7 +73,7 @@ pub(super) fn find_keyword(text: &str, keyword: &str, max_distance: usize) -> Op
 
 /// `find_keyword` with distance by length: exact under 4 chars, else 1 edit.
 /// (At 1 edit, "पति" matches inside "प्रमाणपत्र" on every card.)
-pub(super) fn contains_keyword(text: &str, keyword: &str) -> bool {
+pub(crate) fn contains_keyword(text: &str, keyword: &str) -> bool {
     let max_distance = if keyword.chars().count() < 4 { 0 } else { 1 };
     find_keyword(text, keyword, max_distance).is_some()
 }

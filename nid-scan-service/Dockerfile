@@ -98,6 +98,10 @@ RUN cmake \
         -DWITH_FFMPEG=OFF \
         -DWITH_GTK=OFF \
         -DWITH_V4L=OFF \
+        # KleidiCV (ARM-only HAL, on by default for aarch64) over-reads the source in
+        # linear resize and segfaults when that buffer is mmap'd (MALLOC_MMAP_THRESHOLD_).
+        # Hit on Apple-silicon Docker; no-op for the linux/amd64 production images.
+        -DWITH_KLEIDICV=OFF \
     && cmake --build /opencv-build -j"$(nproc)" \
     && cmake --install /opencv-build \
     && echo /usr/local/lib64 > /etc/ld.so.conf.d/opencv5.conf \

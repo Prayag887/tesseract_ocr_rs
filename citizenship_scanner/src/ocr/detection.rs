@@ -16,6 +16,10 @@ use crate::error::AppError;
 // fields and mis-assigned values.
 pub(super) const DET_MODEL_PATH: &str = "models/PP-OCRv6_medium_det.onnx";
 
+/// PP-OCRv5 mobile (the NID/passport detector): ~10x faster. Birth certificates only — their large
+/// plain print reads the same as with v6 medium; the citizenship scans need v6.
+pub(super) const FAST_DET_MODEL_PATH: &str = "models/ppocrv5_det.onnx";
+
 // Same detector hyperparameters as the NID/passport services.
 const DET_LIMIT_SIDE_LEN: i32 = 64;
 

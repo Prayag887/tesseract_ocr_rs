@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::error::AppError;
+use crate::birth_certificate::{BirthCertificateDocument, BirthCertificateReader};
 use crate::fields::{self, CitizenshipDocument};
 use crate::extraction::Extractor;
 use crate::scanner;
@@ -23,13 +24,19 @@ struct ScanEntry {
 pub struct AppState {
     pub detector: scanner::DocDetector,
     pub extractor: Extractor,
+    pub birth_reader: BirthCertificateReader,
     pub processing_permits: tokio::sync::Semaphore,
     scans: tokio::sync::Mutex<HashMap<Uuid, ScanEntry>>,
 }
 
 impl AppState {
-    pub fn new(detector: scanner::DocDetector, extractor: Extractor, processing_permits: tokio::sync::Semaphore) -> Self {
-        Self { detector, extractor, processing_permits, scans: tokio::sync::Mutex::new(HashMap::new()) }
+    pub fn new(
+        detector: scanner::DocDetector,
+        extractor: Extractor,
+        birth_reader: BirthCertificateReader,
+        processing_permits: tokio::sync::Semaphore,
+    ) -> Self {
+        Self { detector, extractor, birth_reader, processing_permits, scans: tokio::sync::Mutex::new(HashMap::new()) }
     }
 }
 
@@ -169,6 +176,30 @@ pub async fn extract(
     let document = tokio::task::block_in_place(|| {
         state.extractor.extract_document(&image, original, query.side.as_deref())
     })?;
+
+    state.scans.lock().await.remove(&id);
+
+    Ok(Json(document))
+}
+
+/// Birth registration certificate counterpart of [`extract`]: same `/scan` + `/crop` session.
+pub async fn extract_birth_certificate(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<BirthCertificateDocument>, AppError> {
+    let (image, original, crop_is_full_frame) = {
+        let scans = state.scans.lock().await;
+        let entry = scans.get(&id).ok_or(AppError::NotFound)?;
+        (entry.crop.clone(), entry.original.clone(), entry.crop_is_full_frame)
+    };
+    let _permit = state
+        .processing_permits
+        .acquire()
+        .await
+        .expect("processing semaphore is never closed");
+    let original = (!crop_is_full_frame).then_some(original.as_slice());
+    let document =
+        tokio::task::block_in_place(|| state.birth_reader.extract(&image, original))?;
 
     state.scans.lock().await.remove(&id);
 

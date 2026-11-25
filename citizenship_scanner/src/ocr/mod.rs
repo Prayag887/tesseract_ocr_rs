@@ -1,5 +1,6 @@
 //! OCR models and pipeline stages; no field or retry logic (that's `extraction`).
-//! - [`OcrEngine::detect`]: image -> line boxes (`detection.rs`, the slow stage)
+//! - [`OcrEngine::detect`]: image -> line boxes (`detection.rs`, the slow stage);
+//!   [`OcrEngine::detect_fast`] uses a lighter model
 //! - [`OcrEngine::read_quads`]: boxes -> oriented (`orientation.rs`), recognized
 //!   (`recognition.rs`) [`OcrLine`]s in reading order
 //! - [`OcrEngine::recognize`]: recognize pre-cut crops
@@ -31,6 +32,8 @@ const MAX_BATCH_SIZE: usize = 64;
 
 pub struct OcrEngine {
     det: Mutex<Session>,
+    /// [`detection::FAST_DET_MODEL_PATH`], see [`OcrEngine::detect_fast`].
+    fast_det: Mutex<Session>,
     textline_ori: Mutex<Session>,
     rec: Vec<Mutex<Session>>,
     rec_vocab: Vec<&'static str>,
@@ -44,6 +47,7 @@ pub struct OcrEngine {
 impl OcrEngine {
     pub fn load(output_dir: std::path::PathBuf) -> Result<Self, AppError> {
         let det = crate::ort_config::session_builder()?.commit_from_file(detection::DET_MODEL_PATH)?;
+        let fast_det = crate::ort_config::session_builder()?.commit_from_file(detection::FAST_DET_MODEL_PATH)?;
         let textline_ori =
             crate::ort_config::session_builder()?.commit_from_file(orientation::TEXTLINE_ORI_MODEL_PATH)?;
         let mut rec_vocab = Vec::with_capacity(570);
@@ -77,6 +81,7 @@ impl OcrEngine {
 
         Ok(Self {
             det: Mutex::new(det),
+            fast_det: Mutex::new(fast_det),
             textline_ori: Mutex::new(textline_ori),
             rec,
             rec_vocab,
@@ -97,6 +102,16 @@ impl OcrEngine {
         let quads = detection::detect_text_boxes(&self.det, image)?;
         if debug {
             eprintln!("[ocr_timing] {label} detect_text_boxes: {:?} ({} boxes)", t1.elapsed(), quads.len());
+        }
+        Ok(quads)
+    }
+
+    /// [`Self::detect`] with the lighter detector; for documents verified against it (birth certificates).
+    pub(crate) fn detect_fast(&self, image: &Mat, debug: bool, label: &str) -> Result<Vec<Quad>, AppError> {
+        let t1 = std::time::Instant::now();
+        let quads = detection::detect_text_boxes(&self.fast_det, image)?;
+        if debug {
+            eprintln!("[ocr_timing] {label} detect_text_boxes (fast): {:?} ({} boxes)", t1.elapsed(), quads.len());
         }
         Ok(quads)
     }

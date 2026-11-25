@@ -8,7 +8,7 @@ const MONTH_ABBREVIATIONS: &[&str] = &[
 ];
 
 /// "Male"/"Female"/"Other" from either script; anything else (incl. misreads) -> `None`.
-pub(super) fn normalize_gender(raw: &str) -> Option<String> {
+pub(crate) fn normalize_gender(raw: &str) -> Option<String> {
     match raw.trim() {
         "पुरुष" | "पुरूष" | "Male" | "male" | "M" | "m" => Some("Male".to_owned()),
         "महिला" | "Female" | "female" | "F" | "f" => Some("Female".to_owned()),
@@ -28,7 +28,7 @@ pub(super) fn combine_ad_date(year: Option<String>, month: Option<String>, day: 
     Some(format!("{year:04}/{month_num:02}/{day:02}"))
 }
 
-pub(super) fn devanagari_digits_to_ascii(text: &str) -> String {
+pub(crate) fn devanagari_digits_to_ascii(text: &str) -> String {
     text.chars()
         .map(|c| match c {
             '०' => '0',
@@ -63,7 +63,7 @@ pub(super) fn bs_date_from_row(lines: &[OcrLine]) -> Option<String> {
 }
 
 /// `YYYY/MM/DD` BS date; rejects impossible months/days (a misread "90" month looks valid otherwise).
-pub(super) fn bs_date(year: &str, month: &str, day: &str) -> Option<String> {
+pub(crate) fn bs_date(year: &str, month: &str, day: &str) -> Option<String> {
     let month_num: u32 = month.parse().ok()?;
     let day_num: u32 = day.parse().ok()?;
     if !(1..=12).contains(&month_num) || !(1..=32).contains(&day_num) {
@@ -87,7 +87,7 @@ fn is_plausible_ward_number(text: &str) -> bool {
 }
 
 /// Ward digits from the text after "वडा"/"Ward" (which may still carry "नं."/"No.").
-pub(super) fn ward_number(value: &str) -> Option<String> {
+pub(crate) fn ward_number(value: &str) -> Option<String> {
     // Strip "No" before the lookalike mapping, or its "o" becomes 0 ("Ward No.2" -> "02").
     let value = devanagari_digits_to_ascii(value);
     let value = value.replace("No", "").replace("no", "").replace("नं", "");

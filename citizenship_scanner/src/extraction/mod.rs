@@ -13,6 +13,8 @@
 
 mod number;
 
+use std::sync::Arc;
+
 use opencv::core::{Mat, Vector};
 use opencv::imgcodecs;
 use opencv::prelude::*;
@@ -27,7 +29,8 @@ use crate::preprocess;
 const MIN_PREPROCESS_SHORT_SIDE: i32 = 800;
 
 pub struct Extractor {
-    engine: OcrEngine,
+    /// Shared with `crate::birth_certificate`.
+    engine: Arc<OcrEngine>,
     /// `CITIZENSHIP_OCR_PREPROCESS` — off switch for the watermark cleanup.
     preprocess_enabled: bool,
     /// `CITIZENSHIP_OCR_FALLBACK` — off switch for steps 2-3.
@@ -35,8 +38,7 @@ pub struct Extractor {
 }
 
 impl Extractor {
-    pub fn load(output_dir: std::path::PathBuf) -> Result<Self, AppError> {
-        let engine = OcrEngine::load(output_dir)?;
+    pub fn new(engine: Arc<OcrEngine>) -> Self {
         let preprocess_enabled = std::env::var("CITIZENSHIP_OCR_PREPROCESS")
             .ok()
             .and_then(|value| value.parse::<bool>().ok())
@@ -45,7 +47,7 @@ impl Extractor {
             .ok()
             .and_then(|value| value.parse::<bool>().ok())
             .unwrap_or(true);
-        Ok(Self { engine, preprocess_enabled, fallback_enabled })
+        Self { engine, preprocess_enabled, fallback_enabled }
     }
 
     /// Full extraction for one side. Pass `original` only when the crop isn't the full frame.

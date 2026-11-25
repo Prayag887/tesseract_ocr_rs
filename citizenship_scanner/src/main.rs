@@ -1,3 +1,4 @@
+mod birth_certificate;
 mod error;
 mod extraction;
 mod fields;
@@ -35,7 +36,9 @@ async fn main() {
     std::fs::create_dir_all(&output_dir).expect("failed to create scanned_document directory");
 
     let detector = scanner::DocDetector::load().expect("failed to load document detection model");
-    let extractor = extraction::Extractor::load(output_dir.clone()).expect("failed to load OCR models");
+    let engine = Arc::new(ocr::OcrEngine::load(output_dir.clone()).expect("failed to load OCR models"));
+    let extractor = extraction::Extractor::new(engine.clone());
+    let birth_reader = birth_certificate::BirthCertificateReader::new(engine);
     let max_concurrency = std::env::var("OCR_MAX_CONCURRENCY")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -43,7 +46,7 @@ async fn main() {
         .clamp(1, 64);
     tracing::info!(max_concurrency, "image-processing concurrency configured");
 
-    let state = Arc::new(AppState::new(detector, extractor, tokio::sync::Semaphore::new(max_concurrency)));
+    let state = Arc::new(AppState::new(detector, extractor, birth_reader, tokio::sync::Semaphore::new(max_concurrency)));
 
     let app = Router::new()
         .route("/health", get(routes::health))
@@ -51,6 +54,7 @@ async fn main() {
         .route("/crop/{id}", post(routes::crop))
         .route("/extract/{id}", post(routes::extract))
         .route("/combine", post(routes::combine))
+        .route("/birth-certificate/extract/{id}", post(routes::extract_birth_certificate))
         .nest_service("/scanned_document", ServeDir::new(&output_dir))
         .fallback_service(ServeDir::new("static"))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))

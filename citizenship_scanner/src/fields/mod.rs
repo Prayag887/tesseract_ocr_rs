@@ -24,3 +24,8 @@ pub use current_layout::extract;
 pub use document::{CitizenshipDocument, LOW_YIELD_FIELDS, combine, populated_fields};
 pub use layout::{OcrLine, sort_reading_order};
 pub use legacy_layout::{extract_fallback, number_line, vote_number};
+
+// Text helpers shared with `crate::birth_certificate`.
+pub(crate) use keywords::{contains_keyword, find_keyword};
+pub(crate) use layout::Bounds;
+pub(crate) use values::{bs_date, devanagari_digits_to_ascii, normalize_gender, ward_number};
