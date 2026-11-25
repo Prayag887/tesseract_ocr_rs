@@ -564,12 +564,12 @@ const SERVICES = {
     extractingMessage: 'Reading label and value pairs with PP-OCRv5…',
     fieldsResponse: true,
   },
-  // Served by the citizenship service (same models and /scan + /crop), with
-  // its own extract route returning a flat document.
+  // Served by the citizenship service (same models) under its own
+  // /birth-certificate/{scan,crop,extract} API, returning a flat document.
   birth: {
-    base: '/citizenship',
+    base: '/birthcertificate',
     directPort: 3004,
-    extractPath: '/birth-certificate/extract',
+    directPrefix: '/birth-certificate',
     badge: 'PP-OCRv5 · Devanagari',
     subtitle: 'Upload a Nepali birth registration certificate, confirm the crop, and receive its registration, child, parent and address details.',
     extractingMessage: 'Reading the birth certificate with PP-OCRv5…',
@@ -602,7 +602,7 @@ detectGatewayMode();
 
 function apiBase(key = activeKey) {
   if (gatewayMode) return SERVICES[key].base;
-  return `${location.protocol}//${location.hostname}:${SERVICES[key].directPort}`;
+  return `${location.protocol}//${location.hostname}:${SERVICES[key].directPort}${SERVICES[key].directPrefix ?? ''}`;
 }
 
 let currentFile = null;
@@ -848,7 +848,7 @@ async function runExtraction() {
   fieldsStatusEl.textContent = SERVICES[activeKey].extractingMessage;
 
   try {
-    const extractPath = SERVICES[extractingKey].extractPath ?? '/extract';
+    const extractPath = '/extract';
     const response = await fetch(`${apiBase(extractingKey)}${extractPath}/${extractingId}`, {
       method: 'POST',
       signal: controller.signal,

@@ -54,6 +54,10 @@ async fn main() {
         .route("/crop/{id}", post(routes::crop))
         .route("/extract/{id}", post(routes::extract))
         .route("/combine", post(routes::combine))
+        // Dedicated birth-certificate API (gateway: /birthcertificate/{scan,crop,extract}).
+        // scan/crop share the citizenship handlers: same detector and session store.
+        .route("/birth-certificate/scan", post(routes::scan))
+        .route("/birth-certificate/crop/{id}", post(routes::crop))
         .route("/birth-certificate/extract/{id}", post(routes::extract_birth_certificate))
         .nest_service("/scanned_document", ServeDir::new(&output_dir))
         .fallback_service(ServeDir::new("static"))
