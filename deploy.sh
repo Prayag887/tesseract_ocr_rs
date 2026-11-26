@@ -61,6 +61,11 @@ git log --oneline -1
 echo ">> build + start (slow if Dockerfiles/deps changed)"
 docker compose up -d --build --remove-orphans
 
+# nginx conf is a mounted directory: `up` does not restart the gateway when only
+# the conf changes, so reload it (test first; a bad conf keeps the old one live).
+docker compose exec -T gateway nginx -t </dev/null
+docker compose exec -T gateway nginx -s reload </dev/null
+
 port="$(grep -E '^GATEWAY_HOST_PORT=' .env | cut -d= -f2 | tr -d '[:space:]')"
 port="${port:-3002}"
 echo ">> wait for gateway on :$port"
