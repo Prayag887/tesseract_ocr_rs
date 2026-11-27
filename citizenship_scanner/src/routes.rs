@@ -6,10 +6,10 @@ use axum::extract::{Multipart, Path, Query, State};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::error::AppError;
 use crate::birth_certificate::{BirthCertificateDocument, BirthCertificateReader};
-use crate::fields::{self, CitizenshipDocument};
+use crate::error::AppError;
 use crate::extraction::Extractor;
+use crate::fields::{self, CitizenshipDocument};
 use crate::scanner;
 
 /// Upload and current crop for one scan/crop/extract cycle — memory only, never disk
@@ -19,12 +19,14 @@ struct ScanEntry {
     crop: Vec<u8>,
     /// No corners detected: the crop is the whole upload, so the original-upload retry is skipped.
     crop_is_full_frame: bool,
+    user_cropped: bool,
 }
 
 pub struct AppState {
     pub detector: scanner::DocDetector,
     pub extractor: Extractor,
     pub birth_reader: BirthCertificateReader,
+    pub visa_reader: crate::visa::VisaReader,
     pub processing_permits: tokio::sync::Semaphore,
     scans: tokio::sync::Mutex<HashMap<Uuid, ScanEntry>>,
 }
@@ -34,9 +36,17 @@ impl AppState {
         detector: scanner::DocDetector,
         extractor: Extractor,
         birth_reader: BirthCertificateReader,
+        visa_reader: crate::visa::VisaReader,
         processing_permits: tokio::sync::Semaphore,
     ) -> Self {
-        Self { detector, extractor, birth_reader, processing_permits, scans: tokio::sync::Mutex::new(HashMap::new()) }
+        Self {
+            detector,
+            extractor,
+            birth_reader,
+            visa_reader,
+            processing_permits,
+            scans: tokio::sync::Mutex::new(HashMap::new()),
+        }
     }
 }
 
@@ -114,7 +124,15 @@ pub async fn scan(
         orig_height: output.orig_height,
     };
     let crop_is_full_frame = !output.corners_detected;
-    state.scans.lock().await.insert(id, ScanEntry { original, crop: output.jpeg_bytes, crop_is_full_frame });
+    state.scans.lock().await.insert(
+        id,
+        ScanEntry {
+            original,
+            crop: output.jpeg_bytes,
+            crop_is_full_frame,
+            user_cropped: false,
+        },
+    );
 
     Ok(Json(response))
 }
@@ -141,11 +159,16 @@ pub async fn crop(
             .map_err(AppError::BlockingTask)??;
 
     let filename = format!("{id}.jpg");
-    let response = CropResponse { filename, width: output.width, height: output.height };
+    let response = CropResponse {
+        filename,
+        width: output.width,
+        height: output.height,
+    };
     // Gone only if a concurrent /extract removed it; ignored.
     if let Some(entry) = state.scans.lock().await.get_mut(&id) {
         entry.crop = output.jpeg_bytes;
         entry.crop_is_full_frame = false;
+        entry.user_cropped = true;
     }
 
     Ok(Json(response))
@@ -165,7 +188,11 @@ pub async fn extract(
     let (image, original, crop_is_full_frame) = {
         let scans = state.scans.lock().await;
         let entry = scans.get(&id).ok_or(AppError::NotFound)?;
-        (entry.crop.clone(), entry.original.clone(), entry.crop_is_full_frame)
+        (
+            entry.crop.clone(),
+            entry.original.clone(),
+            entry.crop_is_full_frame,
+        )
     };
     let _permit = state
         .processing_permits
@@ -174,7 +201,9 @@ pub async fn extract(
         .expect("processing semaphore is never closed");
     let original = (!crop_is_full_frame).then_some(original.as_slice());
     let document = tokio::task::block_in_place(|| {
-        state.extractor.extract_document(&image, original, query.side.as_deref())
+        state
+            .extractor
+            .extract_document(&image, original, query.side.as_deref())
     })?;
 
     state.scans.lock().await.remove(&id);
@@ -190,7 +219,11 @@ pub async fn extract_birth_certificate(
     let (image, original, crop_is_full_frame) = {
         let scans = state.scans.lock().await;
         let entry = scans.get(&id).ok_or(AppError::NotFound)?;
-        (entry.crop.clone(), entry.original.clone(), entry.crop_is_full_frame)
+        (
+            entry.crop.clone(),
+            entry.original.clone(),
+            entry.crop_is_full_frame,
+        )
     };
     let _permit = state
         .processing_permits
@@ -198,8 +231,7 @@ pub async fn extract_birth_certificate(
         .await
         .expect("processing semaphore is never closed");
     let original = (!crop_is_full_frame).then_some(original.as_slice());
-    let document =
-        tokio::task::block_in_place(|| state.birth_reader.extract(&image, original))?;
+    let document = tokio::task::block_in_place(|| state.birth_reader.extract(&image, original))?;
 
     state.scans.lock().await.remove(&id);
 
@@ -217,4 +249,23 @@ pub async fn combine(Json(req): Json<CombineRequest>) -> Json<CitizenshipDocumen
     let front = req.front.unwrap_or_default();
     let back = req.back.unwrap_or_default();
     Json(fields::combine(&front, &back))
+}
+
+/// Select the latest visa from the upload, or from a user-selected crop.
+pub async fn extract_visa(
+    State(state): State<Arc<AppState>>,
+    Path(id): Path<Uuid>,
+) -> Result<Json<crate::visa::VisaDocument>, AppError> {
+    let image = {
+        let scans = state.scans.lock().await;
+        let entry = scans.get(&id).ok_or(AppError::NotFound)?;
+        if entry.user_cropped { entry.crop.clone() } else { entry.original.clone() }
+    };
+    let _permit = state
+        .processing_permits
+        .acquire()
+        .await
+        .expect("processing semaphore is never closed");
+    let document = tokio::task::block_in_place(|| state.visa_reader.extract(&image))?;
+    Ok(Json(document))
 }

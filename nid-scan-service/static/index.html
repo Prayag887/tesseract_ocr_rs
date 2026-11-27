@@ -365,6 +365,7 @@
     <button type="button" class="tab active" id="tabNid" role="tab" aria-selected="true">National ID</button>
     <button type="button" class="tab" id="tabPassport" role="tab" aria-selected="false">Passport (MRZ)</button>
     <button type="button" class="tab" id="tabCitizenship" role="tab" aria-selected="false">Citizenship Certificate</button>
+    <button type="button" class="tab" id="tabVisa" role="tab" aria-selected="false">Visa</button>
     <button type="button" class="tab" id="tabBirth" role="tab" aria-selected="false">Birth Certificate</button>
   </div>
 
@@ -526,6 +527,7 @@ const tabNid = document.getElementById('tabNid');
 const tabPassport = document.getElementById('tabPassport');
 const tabCitizenship = document.getElementById('tabCitizenship');
 const tabBirth = document.getElementById('tabBirth');
+const tabVisa = document.getElementById('tabVisa');
 const subtitleEl = document.getElementById('subtitle');
 const modelBadgeEl = document.getElementById('modelBadge');
 
@@ -566,6 +568,12 @@ const SERVICES = {
   },
   // Served by the citizenship service (same models) under its own
   // /birth-certificate/{scan,crop,extract} API, returning a flat document.
+  visa: {
+    base: '/visa', directPort: 3004, directPrefix: '/visa',
+    badge: 'PP-OCRv5 · QR',
+    subtitle: 'Upload a visa photo. If it contains multiple visas, the latest issue date is selected.',
+    extractingMessage: 'Reading the selected visa and QR code…', fieldsResponse: false,
+  },
   birth: {
     base: '/birthcertificate',
     directPort: 3004,
@@ -612,7 +620,7 @@ let corners = null;
 let originalObjectUrl = null;
 let extractionController = null;
 
-const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth };
+const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa };
 
 const singleUploadCard = document.getElementById('singleUploadCard');
 const citizenshipFlow = document.getElementById('citizenshipFlow');
@@ -656,6 +664,7 @@ tabNid.addEventListener('click', () => selectTab('nid'));
 tabPassport.addEventListener('click', () => selectTab('passport'));
 tabCitizenship.addEventListener('click', () => selectTab('citizenship'));
 tabBirth.addEventListener('click', () => selectTab('birth'));
+tabVisa.addEventListener('click', () => selectTab('visa'));
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -823,6 +832,8 @@ function renderExtraction(data) {
   if (SERVICES[activeKey].fieldsResponse) {
     if (!Array.isArray(data.fields)) throw new Error('Invalid extraction response');
     fieldCountEl.textContent = `${data.fields.length} ${data.fields.length === 1 ? 'field' : 'fields'} found`;
+  } else if (activeKey === 'visa') {
+    fieldCountEl.textContent = data.qr_data ? 'QR decoded · review fields' : 'Review fields · QR unreadable';
   } else if (activeKey === 'birth') {
     // Flat document; unreadable or unconfirmed values come back as null.
     const filled = Object.values(data).filter((value) => value !== null).length;
@@ -858,11 +869,13 @@ async function runExtraction() {
     if (scanId !== extractingId || activeKey !== extractingKey || extractionController !== controller) return;
 
     renderExtraction(data);
+    return true;
   } catch (error) {
     if (error.name === 'AbortError') return;
     if (scanId !== extractingId || extractionController !== controller) return;
     fieldsStatusEl.textContent = `Text extraction failed: ${error.message}`;
     fieldCountEl.textContent = 'Failed';
+    return false;
   } finally {
     if (extractionController === controller) extractionController = null;
   }
@@ -971,8 +984,8 @@ applyCropBtn.addEventListener('click', async () => {
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-    await runExtraction();
-    setStatus('Crop applied and JSON refreshed.', false);
+    if (await runExtraction()) setStatus('Crop applied and JSON refreshed.', false);
+    else setStatus('Extraction failed. Adjust the crop and try again.', false);
   } catch (error) {
     setError(error.message);
     setStatus('');

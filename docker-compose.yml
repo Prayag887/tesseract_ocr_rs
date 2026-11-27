@@ -132,6 +132,8 @@ services:
       - "3004"
     environment:
       CITIZENSHIP_OCR_MIN_CONFIDENCE: "${CITIZENSHIP_OCR_MIN_CONFIDENCE:-0.45}"
+      VISA_LOOKUP_URL: "${VISA_LOOKUP_URL:-}"
+      VISA_LOOKUP_TOKEN: "${VISA_LOOKUP_TOKEN:-}"
       # Detection input cap. Was 4000 (the code default), which on this
       # service's 62 MB PP-OCRv6_medium_det peaked around 900 MB of transient
       # activation memory for a single request. Verified accuracy-neutral

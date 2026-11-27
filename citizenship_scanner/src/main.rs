@@ -9,6 +9,8 @@ mod ort_config;
 mod preprocess;
 mod routes;
 mod scanner;
+mod visa;
+mod visa_qr;
 
 use std::sync::Arc;
 
@@ -36,9 +38,11 @@ async fn main() {
     std::fs::create_dir_all(&output_dir).expect("failed to create scanned_document directory");
 
     let detector = scanner::DocDetector::load().expect("failed to load document detection model");
-    let engine = Arc::new(ocr::OcrEngine::load(output_dir.clone()).expect("failed to load OCR models"));
+    let engine =
+        Arc::new(ocr::OcrEngine::load(output_dir.clone()).expect("failed to load OCR models"));
     let extractor = extraction::Extractor::new(engine.clone());
-    let birth_reader = birth_certificate::BirthCertificateReader::new(engine);
+    let birth_reader = birth_certificate::BirthCertificateReader::new(engine.clone());
+    let visa_reader = visa::VisaReader::new(engine);
     let max_concurrency = std::env::var("OCR_MAX_CONCURRENCY")
         .ok()
         .and_then(|value| value.parse::<usize>().ok())
@@ -46,19 +50,31 @@ async fn main() {
         .clamp(1, 64);
     tracing::info!(max_concurrency, "image-processing concurrency configured");
 
-    let state = Arc::new(AppState::new(detector, extractor, birth_reader, tokio::sync::Semaphore::new(max_concurrency)));
+    let state = Arc::new(AppState::new(
+        detector,
+        extractor,
+        birth_reader,
+        visa_reader,
+        tokio::sync::Semaphore::new(max_concurrency),
+    ));
 
     let app = Router::new()
         .route("/health", get(routes::health))
         .route("/scan", post(routes::scan))
         .route("/crop/{id}", post(routes::crop))
         .route("/extract/{id}", post(routes::extract))
+        .route("/visa/scan", post(routes::scan))
+        .route("/visa/crop/{id}", post(routes::crop))
+        .route("/visa/extract/{id}", post(routes::extract_visa))
         .route("/combine", post(routes::combine))
         // Dedicated birth-certificate API (gateway: /birthcertificate/{scan,crop,extract}).
         // scan/crop share the citizenship handlers: same detector and session store.
         .route("/birth-certificate/scan", post(routes::scan))
         .route("/birth-certificate/crop/{id}", post(routes::crop))
-        .route("/birth-certificate/extract/{id}", post(routes::extract_birth_certificate))
+        .route(
+            "/birth-certificate/extract/{id}",
+            post(routes::extract_birth_certificate),
+        )
         .nest_service("/scanned_document", ServeDir::new(&output_dir))
         .fallback_service(ServeDir::new("static"))
         .layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES))
