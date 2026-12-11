@@ -11,6 +11,7 @@
 #   http://localhost:3002/nid/          -> nid-scan-service          (prefix stripped)
 #   http://localhost:3002/passport/     -> passport-scan-service     (prefix stripped)
 #   http://localhost:3002/citizenship/  -> citizenship-scan-service  (prefix stripped)
+#   http://localhost:3002/licence/      -> licence-scan-service      (path kept: /licence/scan ...)
 #
 # The backends are deliberately NOT published to the host: one forwarded port
 # reaches everything, which is the whole point. To hit a backend directly for
@@ -46,6 +47,8 @@ services:
       passport-scan-service:
         condition: service_healthy
       citizenship-scan-service:
+        condition: service_healthy
+      licence-scan-service:
         condition: service_healthy
 
   nid-scan-service:
@@ -163,7 +166,31 @@ services:
     volumes:
       - citizenship-scanned-documents:/app/scanned_document
 
+  licence-scan-service:
+    build:
+      context: ./licence-scan-service
+      dockerfile: Dockerfile
+    image: ocr-licence-scan-service:latest
+    container_name: licence-scan-service
+    restart: unless-stopped
+    # Reached only via the gateway, at /licence/.
+    expose:
+      - "3005"
+    environment:
+      LICENCE_OCR_MIN_CONFIDENCE: "${LICENCE_OCR_MIN_CONFIDENCE:-0.45}"
+      # See the nid and passport services above for what these do.
+      MALLOC_ARENA_MAX: "2"
+      MALLOC_MMAP_THRESHOLD_: "131072"
+      MALLOC_TRIM_THRESHOLD_: "131072"
+      # OCR_DEBUG_LINES: "1"
+      # OCR_DEBUG_TIMING: "1"
+      # SCAN_DEBUG_TIMING: "1"
+      RUST_LOG: "${RUST_LOG:-info,tower_http=debug}"
+    volumes:
+      - licence-scanned-documents:/app/scanned_document
+
 volumes:
   nid-scanned-documents:
   passport-scanned-documents:
   citizenship-scanned-documents:
+  licence-scanned-documents:

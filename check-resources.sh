@@ -1,7 +1,7 @@
 #!/bin/bash
-# Resource usage for the whole OCR stack (gateway + nid + passport + citizenship).
+# Resource usage for the whole OCR stack (gateway + nid + passport + citizenship + licence).
 export DOCKER_CONFIG=${DOCKER_CONFIG:-/tmp/dockercfg}
-SVCS="ocr-gateway nid-scan-service passport-scan-service citizenship-scan-service"
+SVCS="ocr-gateway nid-scan-service passport-scan-service citizenship-scan-service licence-scan-service"
 
 echo "=== LIVE USAGE ==="
 docker stats --no-stream \

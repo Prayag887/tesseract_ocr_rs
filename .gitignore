@@ -1,2 +1,3 @@
 .venv_paddleocr/
 passport-scan-service/.cargo/config.toml
+CLAUDE.md

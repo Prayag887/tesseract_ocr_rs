@@ -367,6 +367,7 @@
     <button type="button" class="tab" id="tabCitizenship" role="tab" aria-selected="false">Citizenship Certificate</button>
     <button type="button" class="tab" id="tabVisa" role="tab" aria-selected="false">Visa</button>
     <button type="button" class="tab" id="tabBirth" role="tab" aria-selected="false">Birth Certificate</button>
+    <button type="button" class="tab" id="tabLicence" role="tab" aria-selected="false">Driving Licence</button>
   </div>
 
   <section class="upload-card" id="singleUploadCard" aria-label="Upload document">
@@ -528,6 +529,7 @@ const tabPassport = document.getElementById('tabPassport');
 const tabCitizenship = document.getElementById('tabCitizenship');
 const tabBirth = document.getElementById('tabBirth');
 const tabVisa = document.getElementById('tabVisa');
+const tabLicence = document.getElementById('tabLicence');
 const subtitleEl = document.getElementById('subtitle');
 const modelBadgeEl = document.getElementById('modelBadge');
 
@@ -583,6 +585,15 @@ const SERVICES = {
     extractingMessage: 'Reading the birth certificate with PP-OCRv5…',
     fieldsResponse: false,
   },
+  licence: {
+    base: '/licence',
+    directPort: 3005,
+    directPrefix: '/licence',
+    badge: 'PP-OCRv5 · Latin',
+    subtitle: 'Upload a Nepali driving licence, confirm the crop, and receive its number, holder, address, dates and blood group.',
+    extractingMessage: 'Reading the driving licence with PP-OCRv5…',
+    fieldsResponse: false,
+  },
 };
 let activeKey = 'nid';
 
@@ -620,7 +631,7 @@ let corners = null;
 let originalObjectUrl = null;
 let extractionController = null;
 
-const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa };
+const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa, licence: tabLicence };
 
 const singleUploadCard = document.getElementById('singleUploadCard');
 const citizenshipFlow = document.getElementById('citizenshipFlow');
@@ -665,6 +676,7 @@ tabPassport.addEventListener('click', () => selectTab('passport'));
 tabCitizenship.addEventListener('click', () => selectTab('citizenship'));
 tabBirth.addEventListener('click', () => selectTab('birth'));
 tabVisa.addEventListener('click', () => selectTab('visa'));
+tabLicence.addEventListener('click', () => selectTab('licence'));
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -838,6 +850,13 @@ function renderExtraction(data) {
     // Flat document; unreadable or unconfirmed values come back as null.
     const filled = Object.values(data).filter((value) => value !== null).length;
     fieldCountEl.textContent = `${filled} of ${Object.keys(data).length} fields found`;
+  } else if (activeKey === 'licence') {
+    // Flat document; fields that were not found come back as "".
+    const { is_driving_licence: isLicence, ...rest } = data;
+    const filled = Object.values(rest).filter((value) => value !== '').length;
+    fieldCountEl.textContent = isLicence
+      ? `${filled} of ${Object.keys(rest).length} fields found`
+      : 'Does not look like a driving licence';
   } else {
     // Flat passport document: MRZ-derived fields default to "" / false when
     // no MRZ strip was found, so composite_check_ok alone tells you whether
