@@ -368,6 +368,7 @@
     <button type="button" class="tab" id="tabVisa" role="tab" aria-selected="false">Visa</button>
     <button type="button" class="tab" id="tabBirth" role="tab" aria-selected="false">Birth Certificate</button>
     <button type="button" class="tab" id="tabLicence" role="tab" aria-selected="false">Driving Licence</button>
+    <button type="button" class="tab" id="tabVoter" role="tab" aria-selected="false">Voter ID</button>
   </div>
 
   <section class="upload-card" id="singleUploadCard" aria-label="Upload document">
@@ -530,6 +531,7 @@ const tabCitizenship = document.getElementById('tabCitizenship');
 const tabBirth = document.getElementById('tabBirth');
 const tabVisa = document.getElementById('tabVisa');
 const tabLicence = document.getElementById('tabLicence');
+const tabVoter = document.getElementById('tabVoter');
 const subtitleEl = document.getElementById('subtitle');
 const modelBadgeEl = document.getElementById('modelBadge');
 
@@ -594,6 +596,15 @@ const SERVICES = {
     extractingMessage: 'Reading the driving licence with PP-OCRv5…',
     fieldsResponse: false,
   },
+  voter: {
+    base: '/voterid',
+    directPort: 3006,
+    directPrefix: '/voterid',
+    badge: 'PP-OCRv5 · Devanagari',
+    subtitle: 'Upload a Nepali voter ID card (मतदाता परिचय-पत्र), confirm the crop, and receive its voter number, holder, family, address and polling station.',
+    extractingMessage: 'Reading the voter ID card with PP-OCRv5…',
+    fieldsResponse: false,
+  },
 };
 let activeKey = 'nid';
 
@@ -631,7 +642,7 @@ let corners = null;
 let originalObjectUrl = null;
 let extractionController = null;
 
-const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa, licence: tabLicence };
+const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa, licence: tabLicence, voter: tabVoter };
 
 const singleUploadCard = document.getElementById('singleUploadCard');
 const citizenshipFlow = document.getElementById('citizenshipFlow');
@@ -677,6 +688,7 @@ tabCitizenship.addEventListener('click', () => selectTab('citizenship'));
 tabBirth.addEventListener('click', () => selectTab('birth'));
 tabVisa.addEventListener('click', () => selectTab('visa'));
 tabLicence.addEventListener('click', () => selectTab('licence'));
+tabVoter.addEventListener('click', () => selectTab('voter'));
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -850,13 +862,15 @@ function renderExtraction(data) {
     // Flat document; unreadable or unconfirmed values come back as null.
     const filled = Object.values(data).filter((value) => value !== null).length;
     fieldCountEl.textContent = `${filled} of ${Object.keys(data).length} fields found`;
-  } else if (activeKey === 'licence') {
-    // Flat document; fields that were not found come back as "".
-    const { is_driving_licence: isLicence, ...rest } = data;
-    const filled = Object.values(rest).filter((value) => value !== '').length;
-    fieldCountEl.textContent = isLicence
-      ? `${filled} of ${Object.keys(rest).length} fields found`
-      : 'Does not look like a driving licence';
+  } else if (activeKey === 'licence' || activeKey === 'voter') {
+    // Flat document; fields that were not found come back as "". Booleans
+    // (is_*, *_corrected) are flags, not fields, so they are not counted.
+    const flag = activeKey === 'licence' ? 'is_driving_licence' : 'is_voter_id';
+    const fields = Object.entries(data).filter(([, value]) => typeof value === 'string');
+    const filled = fields.filter(([, value]) => value !== '').length;
+    fieldCountEl.textContent = data[flag]
+      ? `${filled} of ${fields.length} fields found`
+      : `Does not look like a ${activeKey === 'licence' ? 'driving licence' : 'voter ID card'}`;
   } else {
     // Flat passport document: MRZ-derived fields default to "" / false when
     // no MRZ strip was found, so composite_check_ok alone tells you whether
