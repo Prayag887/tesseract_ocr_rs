@@ -13,6 +13,7 @@
 #   http://localhost:3002/citizenship/  -> citizenship-scan-service  (prefix stripped)
 #   http://localhost:3002/licence/      -> licence-scan-service      (path kept: /licence/scan ...)
 #   http://localhost:3002/voterid/      -> voterid-scan-service      (path kept: /voterid/scan ...)
+#   http://localhost:3002/pan/          -> pan-scan-service          (path kept: /pan/scan ...)
 #
 # The backends are deliberately NOT published to the host: one forwarded port
 # reaches everything, which is the whole point. To hit a backend directly for
@@ -52,6 +53,8 @@ services:
       licence-scan-service:
         condition: service_healthy
       voterid-scan-service:
+        condition: service_healthy
+      pan-scan-service:
         condition: service_healthy
 
   nid-scan-service:
@@ -215,9 +218,33 @@ services:
     volumes:
       - voterid-scanned-documents:/app/scanned_document
 
+  pan-scan-service:
+    build:
+      context: ./pan-scan-service
+      dockerfile: Dockerfile
+    image: ocr-pan-scan-service:latest
+    container_name: pan-scan-service
+    restart: unless-stopped
+    # Reached only via the gateway, at /pan/.
+    expose:
+      - "3007"
+    environment:
+      PAN_OCR_MIN_CONFIDENCE: "${PAN_OCR_MIN_CONFIDENCE:-0.45}"
+      # See the nid and passport services above for what these do.
+      MALLOC_ARENA_MAX: "2"
+      MALLOC_MMAP_THRESHOLD_: "131072"
+      MALLOC_TRIM_THRESHOLD_: "131072"
+      # OCR_DEBUG_LINES: "1"
+      # OCR_DEBUG_TIMING: "1"
+      # SCAN_DEBUG_TIMING: "1"
+      RUST_LOG: "${RUST_LOG:-info,tower_http=debug}"
+    volumes:
+      - pan-scanned-documents:/app/scanned_document
+
 volumes:
   nid-scanned-documents:
   passport-scanned-documents:
   citizenship-scanned-documents:
   licence-scanned-documents:
   voterid-scanned-documents:
+  pan-scanned-documents:

@@ -369,6 +369,7 @@
     <button type="button" class="tab" id="tabBirth" role="tab" aria-selected="false">Birth Certificate</button>
     <button type="button" class="tab" id="tabLicence" role="tab" aria-selected="false">Driving Licence</button>
     <button type="button" class="tab" id="tabVoter" role="tab" aria-selected="false">Voter ID</button>
+    <button type="button" class="tab" id="tabPan" role="tab" aria-selected="false">PAN Card</button>
   </div>
 
   <section class="upload-card" id="singleUploadCard" aria-label="Upload document">
@@ -532,6 +533,7 @@ const tabBirth = document.getElementById('tabBirth');
 const tabVisa = document.getElementById('tabVisa');
 const tabLicence = document.getElementById('tabLicence');
 const tabVoter = document.getElementById('tabVoter');
+const tabPan = document.getElementById('tabPan');
 const subtitleEl = document.getElementById('subtitle');
 const modelBadgeEl = document.getElementById('modelBadge');
 
@@ -605,6 +607,15 @@ const SERVICES = {
     extractingMessage: 'Reading the voter ID card with PP-OCRv5…',
     fieldsResponse: false,
   },
+  pan: {
+    base: '/pan',
+    directPort: 3007,
+    directPrefix: '/pan',
+    badge: 'PP-OCRv6 · Devanagari + Latin',
+    subtitle: 'Upload a PAN card, English, Nepali or both on one page. Confirm the crop and receive the PAN, holder, dates, ID number and issuing office.',
+    extractingMessage: 'Reading the PAN card with PP-OCRv6…',
+    fieldsResponse: false,
+  },
 };
 let activeKey = 'nid';
 
@@ -642,7 +653,7 @@ let corners = null;
 let originalObjectUrl = null;
 let extractionController = null;
 
-const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa, licence: tabLicence, voter: tabVoter };
+const TABS = { nid: tabNid, passport: tabPassport, citizenship: tabCitizenship, birth: tabBirth, visa: tabVisa, licence: tabLicence, voter: tabVoter, pan: tabPan };
 
 const singleUploadCard = document.getElementById('singleUploadCard');
 const citizenshipFlow = document.getElementById('citizenshipFlow');
@@ -689,6 +700,7 @@ tabBirth.addEventListener('click', () => selectTab('birth'));
 tabVisa.addEventListener('click', () => selectTab('visa'));
 tabLicence.addEventListener('click', () => selectTab('licence'));
 tabVoter.addEventListener('click', () => selectTab('voter'));
+tabPan.addEventListener('click', () => selectTab('pan'));
 
 drop.addEventListener('click', () => fileInput.click());
 drop.addEventListener('keydown', (event) => {
@@ -862,15 +874,20 @@ function renderExtraction(data) {
     // Flat document; unreadable or unconfirmed values come back as null.
     const filled = Object.values(data).filter((value) => value !== null).length;
     fieldCountEl.textContent = `${filled} of ${Object.keys(data).length} fields found`;
-  } else if (activeKey === 'licence' || activeKey === 'voter') {
-    // Flat document; fields that were not found come back as "". Booleans
-    // (is_*, *_corrected) are flags, not fields, so they are not counted.
-    const flag = activeKey === 'licence' ? 'is_driving_licence' : 'is_voter_id';
+  } else if (activeKey === 'licence' || activeKey === 'voter' || activeKey === 'pan') {
+    // Flat document; fields that were not found come back as "". Booleans,
+    // arrays and nested objects are flags and detail, not fields, so they are
+    // not counted.
+    const kind = {
+      licence: ['is_driving_licence', 'a driving licence'],
+      voter: ['is_voter_id', 'a voter ID card'],
+      pan: ['is_pan_card', 'a PAN card'],
+    }[activeKey];
     const fields = Object.entries(data).filter(([, value]) => typeof value === 'string');
     const filled = fields.filter(([, value]) => value !== '').length;
-    fieldCountEl.textContent = data[flag]
+    fieldCountEl.textContent = data[kind[0]]
       ? `${filled} of ${fields.length} fields found`
-      : `Does not look like a ${activeKey === 'licence' ? 'driving licence' : 'voter ID card'}`;
+      : `Does not look like ${kind[1]}`;
   } else {
     // Flat passport document: MRZ-derived fields default to "" / false when
     // no MRZ strip was found, so composite_check_ok alone tells you whether
