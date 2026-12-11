@@ -498,7 +498,7 @@ mod tests {
         assert_eq!(doc.polling_station, "चम्पादेवि मा.वि. बोसन");
         let en = &doc.english;
         assert_eq!(en.name, "Pitar Lama");
-        assert_eq!((en.father_name.as_str(), en.mother_name.as_str()), ("Dipak", "Parvati"));
+        assert_eq!((en.father_name.as_str(), en.mother_name.as_str()), ("Dipak", "Parwati"));
         assert_eq!(en.spouse_name, "Shushila Lopchan");
         assert_eq!(en.citizenship_district, "Kathmandu");
         assert_eq!(en.address, "Dakshinkali Municipality-9, Kathmandu");

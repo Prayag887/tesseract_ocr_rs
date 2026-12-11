@@ -154,11 +154,19 @@ fn syllables(word: &[char]) -> Vec<Syllable> {
     out
 }
 
+/// Consonants that can close a syllable in the middle of a word (`सुन-सरी`,
+/// `दक्षिण-काली`). Any other consonant keeps its `a` there: `खतिवडा` is
+/// `Khatiwada`, never `Khatiwda`.
+fn can_close_syllable(onset: &str) -> bool {
+    matches!(onset, "n" | "m" | "ng" | "r" | "l")
+}
+
 /// Which inherent `a`s are silent. Right to left, so each decision sees its
-/// right-hand neighbour's final state: the last syllable's `a` is dropped
-/// (`दिपक` -> `Dipak`); a middle one is dropped when it sits between two
-/// pronounced vowels (`दक्षिणकाली` -> `Dakshinkali`). The first syllable and
-/// clusters always keep theirs (`पार्वती` -> `Parvati`, `लोप्चन` -> `Lopchan`).
+/// right-hand neighbour's final state. The last syllable's `a` is always
+/// dropped (`दिपक` -> `Dipak`). A middle one is dropped only on a consonant
+/// that can close a syllable, between two pronounced vowels
+/// (`दक्षिणकाली` -> `Dakshinkali`, `सुनसरी` -> `Sunsari`). The first syllable
+/// and clusters keep theirs (`पार्वती` -> `Parwati`, `लोप्चन` -> `Lopchan`).
 fn silent_schwas(syllables: &[Syllable]) -> Vec<bool> {
     let n = syllables.len();
     let mut silent = vec![false; n];
@@ -169,6 +177,8 @@ fn silent_schwas(syllables: &[Syllable]) -> Vec<bool> {
         }
         silent[i] = if i == n - 1 {
             true
+        } else if !can_close_syllable(&s.onset) {
+            false
         } else {
             let prev_has_vowel = syllables[i - 1].vowel != Vowel::None;
             let next_has_vowel = !silent[i + 1] && syllables[i + 1].vowel != Vowel::None;
@@ -183,7 +193,21 @@ fn transliterate_word(word: &[char]) -> String {
     let silent = silent_schwas(&syllables);
     let mut out = String::new();
     for (syllable, silent) in syllables.iter().zip(silent) {
-        out.push_str(&syllable.onset);
+        // `व` is `w` before a back/open vowel (`Khatiwada`, `Swagat`) and `v`
+        // before a front one (`Devi`, `Vivek`) or when it closes a word
+        // (`Shiv`).
+        let back_vowel = match &syllable.vowel {
+            Vowel::Inherent => !silent,
+            Vowel::Explicit(v) => matches!(*v, "a" | "u" | "o" | "au"),
+            Vowel::None => false,
+        };
+        match syllable.onset.strip_suffix('v') {
+            Some(head) if back_vowel => {
+                out.push_str(head);
+                out.push('w');
+            }
+            _ => out.push_str(&syllable.onset),
+        }
         match &syllable.vowel {
             Vowel::Inherent if !silent => out.push('a'),
             Vowel::Explicit(v) => out.push_str(v),
@@ -302,6 +326,13 @@ const ENTRIES: &[(&str, &str)] = &[
     ("विद्यालय", "School"),
     ("क्याम्पस", "Campus"),
     ("कार्यालय", "Office"),
+    ("कायलिय", "Office"), // as the recognizer often reads कार्यालय
+    ("आन्तरिक", "Inland"),
+    ("राजस्व", "Revenue"),
+    ("विभाग", "Department"),
+    ("विराटनगर", "Biratnagar"),
+    ("विटाटनगर", "Biratnagar"), // recognizer misread of विराटनगर
+    ("बिराटनगर", "Biratnagar"),
     ("भवन", "Building"),
     ("सामुदायिक", "Community"),
     ("बहुमुखी", "Multipurpose"),
@@ -419,7 +450,7 @@ mod tests {
     fn transliterates_the_sample_names() {
         assert_eq!(transliterate_name("पिटर लामा"), "Pitar Lama");
         assert_eq!(transliterate_name("दिपक"), "Dipak");
-        assert_eq!(transliterate_name("पार्वती"), "Parvati");
+        assert_eq!(transliterate_name("पार्वती"), "Parwati");
         assert_eq!(transliterate_name("शुशिला लोप्चन"), "Shushila Lopchan");
     }
 
@@ -431,6 +462,15 @@ mod tests {
         assert_eq!(transliterate_name("प्रेम"), "Prem");
         assert_eq!(transliterate_name("दक्षिणकाली"), "Dakshinkali");
         assert_eq!(transliterate_name("ज्ञान"), "Gyan");
+        assert_eq!(transliterate_name("सुनसरी"), "Sunsari");
+        assert_eq!(transliterate_name("खतिवडा"), "Khatiwada");
+        assert_eq!(transliterate_name("प्रजुल खतिवडा"), "Prajul Khatiwada");
+        assert_eq!(transliterate_name("गुरुङ"), "Gurung");
+        assert_eq!(transliterate_name("शिव"), "Shiv");
+        assert_eq!(transliterate_name("विवेक"), "Vivek");
+        assert_eq!(transliterate_name("देवी"), "Devi");
+        assert_eq!(transliterate_name("स्वागत"), "Swagat");
+        assert_eq!(transliterate_name("धनबहादुर"), "Dhanbahadur");
     }
 
     #[test]
@@ -439,6 +479,18 @@ mod tests {
         assert_eq!(translate_place("काठमाडौं"), "Kathmandu");
         assert_eq!(translate_place("मोरङ"), "Morang");
         assert_eq!(translate_place("सर्लाही"), "Sarlahi");
+    }
+
+    #[test]
+    fn translates_the_pan_issuing_office() {
+        assert_eq!(
+            translate_place("आन्तरिक राजस्व कार्यालय विराटनगर"),
+            "Inland Revenue Office Biratnagar"
+        );
+        assert_eq!(
+            translate_place("आन्तरिक राजस्व कायलिय विटाटनगर"),
+            "Inland Revenue Office Biratnagar"
+        );
     }
 
     #[test]
@@ -465,7 +517,7 @@ mod tests {
         // `बारा` is a district, but as a person's name it is just letters.
         assert_eq!(transliterate_name("बारा"), "Bara");
         assert_eq!(translate_place("बारा"), "Bara");
-        assert_eq!(transliterate_name("पर्वत"), "Parvat");
+        assert_eq!(transliterate_name("पर्वत"), "Parwat");
     }
 
     #[test]
